@@ -23,6 +23,7 @@ import os
 import random
 import re
 import time
+import threading
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -50,15 +51,37 @@ def chat(prompt, max_tokens, reasoning_effort=None):
     data, dt = post("/chat/completions", payload)
     ch = data["choices"][0]
     msg = ch["message"]
-    return (msg.get("content") or ""), data.get("usage", {}), dt, ch.get("finish_reason")
+    # Reasoning models may leave content null when the token budget is
+    # consumed by thinking (see spark/setup.md); keep both fields.
+    return (msg.get("content") or ""), data.get("usage", {}), dt, ch.get("finish_reason"), (msg.get("reasoning_content") or "")
 
 
-def ll_score(prompt, continuation):
-    payload = {"model": MODEL, "prompt": prompt, "temperature": 0,
-               "max_tokens": 4, "logprobs": 20, "stream": False}
+_TOK = None
+_TOK_LOCK = threading.Lock()
+
+
+def get_tokenizer():
+    global _TOK
+    if _TOK is None:
+        with _TOK_LOCK:
+            if _TOK is None:
+                from transformers import AutoTokenizer
+                _TOK = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
+    return _TOK
+
+
+def ll_score(base_prompt, continuation):
+    """Forced-continuation logprob sum (lm_eval-style): echo the prompt +
+    continuation, sum token_logprobs over the continuation tokens."""
+    tok = get_tokenizer()
+    ctxlen = len(tok(base_prompt, add_special_tokens=False)["input_ids"])
+    payload = {"model": MODEL, "prompt": base_prompt + continuation,
+               "temperature": 0, "max_tokens": 1, "logprobs": 1,
+               "echo": True, "stream": False}
     data, dt = post("/completions", payload)
     lp = data["choices"][0].get("logprobs") or {}
-    vals = [v for v in (lp.get("token_logprobs") or []) if v is not None]
+    vals = (lp.get("token_logprobs") or [])[ctxlen:-1]
+    vals = [v for v in vals if v is not None]
     return (sum(vals) if vals else float("-inf")), dt
 
 
@@ -130,7 +153,7 @@ def load_aime25():
     return out
 
 
-LOADERS = {"gpqa": lambda a: load_gpqa(), "mmlu_pro": load_mmlu_pro,
+LOADERS = {"gpqa": lambda a: load_gpqa(), "mmlu_pro": lambda a: load_mmlu_pro(a.limit or 1000, 42),
            "aime25": lambda a: load_aime25()}
 
 
@@ -146,20 +169,19 @@ def run_one(item, mode, max_tokens, reasoning_effort):
         return {"pred": pred, "scores": {k: round(v, 3) for k, v in scores.items()},
                 "seconds": round(time.time() - t0, 2), "finish_reason": "ll",
                 "usage": {}, "reply": ""}
-    text, usage, dt, finish = chat(prompt, max_tokens, reasoning_effort)
-    if item["letters"]:
-        pred = extract_letter(text, item["letters"])
-    else:
-        pred = extract_boxed(text)
+    text, usage, dt, finish, reasoning = chat(prompt, max_tokens, reasoning_effort)
+    pred = extract_letter(text, item["letters"]) or extract_letter(reasoning, item["letters"]) \
+        if item["letters"] else (extract_boxed(text) or extract_boxed(reasoning))
     return {"pred": pred, "seconds": round(dt, 2), "finish_reason": finish,
-            "usage": usage, "reply": (text or "")[-1000:]}
+            "usage": usage, "reply": (text or "")[-1000:],
+            "reasoning_chars": len(reasoning)}
 
 
 def probe():
-    txt, usage, dt, fin = chat("What is 2+2? Answer with only the number.", 64)
+    txt, usage, dt, fin, _r = chat("What is 2+2? Answer with only the number.", 64)
     print("CHAT:", repr(txt[:200]), usage, round(dt, 2), fin)
     try:
-        txt, usage, dt, fin = chat("What is 2+2? Answer with only the number.", 512,
+        txt, usage, dt, fin, _r = chat("What is 2+2? Answer with only the number.", 512,
                                    reasoning_effort="low")
         print("CHAT reasoning_effort=low:", repr(txt[:200]), usage, round(dt, 2), fin)
     except Exception as e:
@@ -194,11 +216,18 @@ def main():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     done = set()
     if os.path.exists(out):
+        rows = []
         for line in open(out):
             try:
-                done.add(json.loads(line)["idx"])
+                rows.append(json.loads(line))
             except Exception:
                 pass
+        good = [r for r in rows if not r.get("error")]
+        done = {r["idx"] for r in good}
+        if len(good) != len(rows):  # drop error rows so they are retried
+            with open(out, "w") as fh:
+                for r in good:
+                    fh.write(json.dumps(r) + "\n")
     todo = [it for it in items if it["idx"] not in done]
     print(f"{args.bench} mode={args.mode} total={len(items)} todo={len(todo)} out={out}", flush=True)
     correct = 0
