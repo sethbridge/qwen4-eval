@@ -5,10 +5,12 @@ Speed and quality evaluation of **Qwen/Qwen4-35B-A3B-FP8** on the DGX Spark (GB1
 
 | Phase | Tool | Output |
 |---|---|---|
-| Speed | GuideLLM 0.9.0 | `results/guidellm/*.json`, summary in `results/guidellm/SUMMARY.md` |
-| Quality | lm-evaluation-harness 0.4.13 | `results/lm_eval/` JSON + samples, summary in `results/lm_eval/SUMMARY.md` |
+| Speed | GuideLLM 0.9.0 | `results/guidellm/*.json`, summary in `results/guidellm/summary.txt` |
+| Quality | lm-evaluation-harness 0.4.13 | `results/custom/*.jsonl`, `results/longcontext/results.jsonl`; summary in `results/SUMMARY.md` |
 | Plan | — | `docs/PLAN.md` |
 | Scripts | — | `spark/` |
+
+Run-1 (2026-12-20) results: GuideLLM serving complete (6 strategies, 0 errors), GPQA 94/198=47.5% LL, AIME 18/30=60.0%, longcontext 3/3 passes at 32k. See `docs/RESULTS.md` for per-benchmark run-1 numbers and protocols.
 
 See `results/SUMMARY.md` for the final pass/fail table.
 

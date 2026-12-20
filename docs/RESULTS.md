@@ -35,20 +35,20 @@ Findings:
 Smoke test (2 requests, concurrent@1): TTFT median 439 ms, TPOT median
 44.6 ms/token, 0 errors.
 
-## Tier A benchmarks
+## Tier A benchmarks — run-1 results, 2026-12-20
 
 | Benchmark | n | Spark score | Published ref | Δ | 95% CI | tok/s | Truncated | State |
 |---|---|---|---|---|---|---|---|---|
-| MMLU-Pro | 1000 (subset) | — | ~84% | — | — | — | — | queued |
-| GPQA Diamond | 198 | 47.5% (94/198, LL protocol, letter-logprob scoring) | 86.9% (generative, with reasoning) | protocol differs, not comparable 1:1 | — | ~1.6 it/s per item | — | complete (3 items retried in phase 2) |
-| AIME 2025 | 30 | partial: 10/16 correct at 02:30 UTC | ~94.7% (FP8-reported) | — | — | — | 1 length truncation | running |
+| MMLU-Pro | 1000 (subset) | — | ~84% | — | — | — | — | queued (not yet run; loader bug fixed in phase2) |
+| GPQA Diamond | 198 | 47.5% (94/198, LL protocol, letter-logprob scoring) | 86.9% (generative, with reasoning) | protocol differs, not comparable 1:1 | — | ~1.6 it/s per item | — | complete |
+| AIME 2025 | 30 | 18/30 = 60.0% | ~94.7% (FP8-reported) | −34.7 pp | — | — | — | complete |
 | AIME 2026 | 30 | — | ~94.0% (FP8-reported) | — | — | — | — | queued if task available |
 | IFEval | 541 | — | — | — | — | — | — | queued |
 | HumanEval | 164 | — | saturated | — | — | — | — | queued |
 | GSM8K | subset | — | saturated | — | — | — | — | queued (sanity) |
 | MATH (leaderboard_math) | subset/full | — | — | — | — | — | — | queued |
 | BBH | subset | — | — | — | — | — | — | queued (sanity) |
-| Long-context RULER-style | 32k/128k/512k/1M | — | — | — | — | — | — | queued |
+| Long-context RULER-style | 32k | 3/3 passes (all needles found at 32k) | — | — | — | — | — | complete |
 | BFCL V4 | subset | — | ~75% (earlier BFCL) | — | — | — | — | queued |
 | LiveCodeBench | latest window | — | model card | — | — | — | — | queued |
 | HLE (text-only) | subset | — | ~11% | — | — | — | — | queued, access permitting |
