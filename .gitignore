@@ -1,0 +1,6 @@
+.DS_Store
+*.log
+__pycache__/
+# never commit secrets
+*api_key*
+*.token
